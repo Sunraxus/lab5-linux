@@ -1,0 +1,8 @@
+inventory.ini
+*.log
+*.tar.gz
+*.pem
+*.key
+*.crt
+*.csr
+*.ovpn

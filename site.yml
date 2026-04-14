@@ -1,0 +1,167 @@
+---
+- name: Deploy lab5 backup subsystem
+  hosts: lab5
+  become: true
+
+  vars:
+    backup_root: /backup
+    lab5_root: /opt/lab5-backup
+    app_root: /opt/app
+    backup_log: /var/log/lab5-backup.log
+    alerts_log: /var/log/lab5-alerts.log
+    today_backup_file: "/backup/{{ ansible_date_time.date }}/home_ivanov.tar.gz"
+
+  tasks:
+    - name: Install required packages
+      ansible.builtin.apt:
+        name:
+          - tar
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create backup root directory
+      ansible.builtin.file:
+        path: "{{ backup_root }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Create lab5 working directory
+      ansible.builtin.file:
+        path: "{{ lab5_root }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Create demo app directory
+      ansible.builtin.file:
+        path: "{{ app_root }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Create demo app file
+      ansible.builtin.copy:
+        dest: "{{ app_root }}/info.txt"
+        content: "test file for lab5 backup\n"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Deploy backup script
+      ansible.builtin.copy:
+        src: backup.sh
+        dest: "{{ lab5_root }}/backup.sh"
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Deploy rotation script
+      ansible.builtin.copy:
+        src: rotate-backups.sh
+        dest: "{{ lab5_root }}/rotate-backups.sh"
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Deploy healthcheck script
+      ansible.builtin.copy:
+        src: lab5-backup-healthcheck.sh
+        dest: /usr/local/bin/lab5-backup-healthcheck.sh
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Deploy notify script
+      ansible.builtin.copy:
+        src: lab5-notify.sh
+        dest: /usr/local/bin/lab5-notify.sh
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Deploy backup service unit
+      ansible.builtin.copy:
+        src: lab5-backup.service
+        dest: /etc/systemd/system/lab5-backup.service
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Deploy backup timer unit
+      ansible.builtin.copy:
+        src: lab5-backup.timer
+        dest: /etc/systemd/system/lab5-backup.timer
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Deploy rotation service unit
+      ansible.builtin.copy:
+        src: lab5-rotate-backups.service
+        dest: /etc/systemd/system/lab5-rotate-backups.service
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Deploy rotation timer unit
+      ansible.builtin.copy:
+        src: lab5-rotate-backups.timer
+        dest: /etc/systemd/system/lab5-rotate-backups.timer
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Ensure backup log exists
+      ansible.builtin.file:
+        path: "{{ backup_log }}"
+        state: touch
+        owner: root
+        group: root
+        mode: "0640"
+        modification_time: preserve
+        access_time: preserve
+
+    - name: Ensure alerts log exists
+      ansible.builtin.file:
+        path: "{{ alerts_log }}"
+        state: touch
+        owner: root
+        group: root
+        mode: "0640"
+        modification_time: preserve
+        access_time: preserve
+
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Enable and start backup timer
+      ansible.builtin.systemd:
+        name: lab5-backup.timer
+        enabled: true
+        state: started
+
+    - name: Enable and start rotation timer
+      ansible.builtin.systemd:
+        name: lab5-rotate-backups.timer
+        enabled: true
+        state: started
+
+    - name: Run initial backup when today's archive is absent
+      ansible.builtin.command: /opt/lab5-backup/backup.sh
+      args:
+        creates: "{{ today_backup_file }}"
+
+    - name: Run backup healthcheck
+      ansible.builtin.command: /usr/local/bin/lab5-backup-healthcheck.sh
+      register: lab5_healthcheck
+      changed_when: false
+
+    - name: Show healthcheck result
+      ansible.builtin.debug:
+        var: lab5_healthcheck.stdout_lines

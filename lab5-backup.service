@@ -1,0 +1,6 @@
+[Unit]
+Description=Run lab5 backup job
+
+[Service]
+Type=oneshot
+ExecStart=/opt/lab5-backup/backup.sh

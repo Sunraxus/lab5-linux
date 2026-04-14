@@ -1,0 +1,6 @@
+[Unit]
+Description=Rotate old lab5 backups
+
+[Service]
+Type=oneshot
+ExecStart=/opt/lab5-backup/rotate-backups.sh 3
